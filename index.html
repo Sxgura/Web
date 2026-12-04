@@ -80,6 +80,7 @@ img{max-width:100%}
 .menu-icon.green{--glow:rgba(0,220,100,.3);background:linear-gradient(145deg,#6be85b,#00a852)}
 .menu-icon.orange{--glow:rgba(255,140,0,.32);background:linear-gradient(145deg,#f2c42e,#ea5f00)}
 .menu-icon.teal{--glow:rgba(0,210,190,.3);background:linear-gradient(145deg,#3fe8bd,#009499)}
+.menu-icon.wm{--glow:rgba(61,139,255,.38);background:linear-gradient(145deg,#3d8bff,#6a3df0)}
 .menu-icon.indigo{--glow:rgba(90,80,255,.32);background:linear-gradient(145deg,#7d8ff0,#4128e6)}
 .menu-icon.pink{--glow:rgba(255,60,150,.32);background:linear-gradient(145deg,#f76fb2,#d81b7a)}
 
@@ -690,10 +691,10 @@ organizados en una sola plataforma para todo el público.
 </div>
 
 <div class="menu-group">
-  <div class="menu-section-title">Otros</div>
-  <a class="menu-item" href="otros.html">
-    <div class="menu-icon indigo"><i class="fas fa-ellipsis"></i></div>
-    <div class="menu-text"><b>Otros</b></div>
+  <div class="menu-section-title">Mensajería</div>
+  <a class="menu-item" href="https://warmess.sxgura.xyz">
+    <div class="menu-icon wm"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="#fff" d="M5 4h14a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-7l-5 4v-4H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z"/><path d="M6.8 9.2l1.6 4.4 1.6-3.2 1.6 3.2 1.6-4.4" fill="none" stroke="#4a5cf0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" transform="translate(1.6 .4)"/></svg></div>
+    <div class="menu-text"><b>WarMess</b></div>
   </a>
 </div>
 
@@ -1322,7 +1323,7 @@ const EN = {
   "Funciones": "Features", "Descargas": "Downloads", "Información": "Information", "Herramientas": "Tools",
   "Juegos": "Games", "Dama": "Checkers", "Dados": "Dice", "Ruleta": "Roulette", "Ajedrez": "Chess", "Hormiga": "Ant",
   "Tres En Rayas": "Tic-Tac-Toe", "Galaxy Shooter": "Galaxy Shooter", "Animaciones": "Animations", "Flor": "Flower", "Carta": "Letter",
-  "Galaxia": "Galaxy", "Estrella": "Star", "Otros": "Others",
+  "Galaxia": "Galaxy", "Estrella": "Star", "Otros": "Others", "Mensajería": "Messaging", "Tiempo por sección": "Time per section", "Secciones con más tiempo": "Sections with most time",
   /* login */
   "Bienvenido de nuevo": "Welcome back", "Inicie sesión en su cuenta": "Sign in to your account",
   "Continuar con código": "Continue with code", "o": "or",
@@ -1688,11 +1689,22 @@ function detectOrigin(ua){
 let myVisitId = null; try{ myVisitId = sessionStorage.getItem("sx_visit_id"); }catch(e){}
 let activeSec = 0, lastTick = Date.now(), durTimer = null, lastSent = -1;
 try{ activeSec = parseInt(sessionStorage.getItem("sx_active_sec") || "0") || 0; }catch(e){}
+const SEC_MAIN = "Página principal";
+let tAcc = {};                                  // segundos acumulados por sección, pendientes de enviar
 function tickActive(){
   const now = Date.now();
-  if(!document.hidden) activeSec += Math.min(5, (now - lastTick) / 1000);   // solo tiempo con la pestaña visible
+  if(!document.hidden){ const d = Math.min(5, (now - lastTick) / 1000); activeSec += d; tAcc[SEC_MAIN] = (tAcc[SEC_MAIN] || 0) + d; }   // solo tiempo con la pestaña visible
   lastTick = now;
 }
+/* Al volver de otra página del sitio (carta.html, etc.): si esa página no reportó su tiempo (sxtime.js), se estima por la diferencia */
+function navBack(){
+  try{
+    const nv = JSON.parse(sessionStorage.getItem("sx_nav") || "null"), rep = sessionStorage.getItem("sx_nav_rep");
+    sessionStorage.removeItem("sx_nav"); sessionStorage.removeItem("sx_nav_rep");
+    if(nv && nv.l && nv.t && !rep){ const s = Math.min(10800, Math.round((Date.now() - nv.t) / 1000)); if(s >= 1) tAcc[nv.l] = (tAcc[nv.l] || 0) + s; }
+  }catch(e){}
+}
+navBack(); window.addEventListener("pageshow", (e) => { if(e.persisted) navBack(); });
 /* ---- Actividad del visitante: cada botón/sección que toca se registra en su visita ---- */
 const ACT_MAX_HIST = 80;
 let actQ = []; try{ actQ = JSON.parse(sessionStorage.getItem("sx_act_q") || "[]"); if(!Array.isArray(actQ)) actQ = []; }catch(e){ actQ = []; }
@@ -1717,6 +1729,8 @@ async function sendDuration(force){
   const upd = { ultimaActividad: serverTimestamp() };
   if(sec >= 1) upd.duracionSeg = sec;
   let room = 0;
+  const tm = {}, tmN = {}; Object.keys(tAcc).forEach((k) => { const n = Math.floor(tAcc[k]); if(n >= 1){ const kk = actKey(k); tm[kk] = increment(n); tmN[k] = n; tAcc[k] -= n; } });
+  if(Object.keys(tm).length) upd.tiempos = tm;
   if(q.length){
     const cnt = {}; q.forEach((e) => { cnt[e.k] = (cnt[e.k] || 0) + 1; });
     const acc = {}; Object.keys(cnt).forEach((k) => { acc[k] = increment(cnt[k]); });
@@ -1730,6 +1744,7 @@ async function sendDuration(force){
     actFails = 0;
     if(room){ actHist += room; try{ sessionStorage.setItem("sx_act_h", actHist); }catch(e){} }
   }catch(e){
+    Object.keys(tmN).forEach((k) => { tAcc[k] = (tAcc[k] || 0) + tmN[k]; });
     if(q.length && ++actFails < 4){ actQ.unshift(...q); actSave(); }       // reintenta; si falla varias veces se descarta
   }
 }
@@ -1783,6 +1798,7 @@ document.addEventListener("click", (e) => {
       const grp = item.closest(".menu-group"), st = grp && grp.querySelector(".menu-section-title"), nm = item.querySelector(".menu-text b");
       track((st ? st.textContent.trim() : "Menú") + " · " + (nm ? nm.textContent.trim() : (item.getAttribute("href") || "")));
       const href = item.getAttribute("href");
+      try{ if(href && !/^(https?:|tel:|mailto:|#)/i.test(href)){ sessionStorage.setItem("sx_nav", JSON.stringify({ l: actKey(href.split("?")[0].split("#")[0].split("/").pop()), t: Date.now() })); sessionStorage.removeItem("sx_nav_rep"); } }catch(_){}
       if(href && href !== "#" && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0 && item.target !== "_blank"){
         e.preventDefault();                                                    // da tiempo a guardar antes de cambiar de página
         Promise.race([sendDuration(true), new Promise((r) => setTimeout(r, 700))]).finally(() => { location.href = href; });
@@ -2220,11 +2236,11 @@ function topList(arr, key, max = 6){
   arr.forEach((v) => { const k = key(v); if(k) m.set(k, (m.get(k) || 0) + 1); });
   return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, max);
 }
-function bdCard(title, list){
-  if(!list.length) return "";
+function bdCard(title, list, fmt){
+  if(!list.length) return ""; fmt = fmt || ((c) => c);
   const mx = list[0][1];
   return `<div class="bd-card"><h4>${esc(title)}</h4>${list.map(([n, c]) =>
-    `<div class="bd-row"><span class="n" data-no-i18n>${esc(n)}</span><span class="bar"><i style="width:${Math.max(6, Math.round(c / mx * 100))}%"></i></span><span class="c">${c}</span></div>`).join("")}</div>`;
+    `<div class="bd-row"><span class="n" data-no-i18n>${esc(n)}</span><span class="bar"><i style="width:${Math.max(6, Math.round(c / mx * 100))}%"></i></span><span class="c">${fmt(c)}</span></div>`).join("")}</div>`;
 }
 function chartBars(buckets, peakIdx, labelEvery){
   const mx = Math.max(1, ...buckets.map((b) => b.n));
@@ -2265,6 +2281,7 @@ function renderStats(list, from, to){
   list.forEach((v) => { if(v.acciones && typeof v.acciones === "object") Object.entries(v.acciones).forEach(([k, c]) => {
     const n = +c || 0; if(!n) return;
     const m = k.startsWith("Producto: ") ? prodTot : k.startsWith("Entró") ? entTot : accTot; m.set(k, (m.get(k) || 0) + n); }); });
+  const timTot = new Map(); list.forEach((v) => { if(v.tiempos && typeof v.tiempos === "object") Object.entries(v.tiempos).forEach(([k, s]) => { const n = +s || 0; if(n > 0) timTot.set(k.replace(/_html$/, ".html"), (timTot.get(k.replace(/_html$/, ".html")) || 0) + n); }); });
   const topMap = (m, max) => [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, max);
   const durs = list.map((v) => v.duracionSeg || 0).filter((x) => x > 0);
   const avgDur = durs.length ? durs.reduce((a, b) => a + b, 0) / durs.length : 0, maxDur = durs.length ? Math.max(...durs) : 0;
@@ -2298,6 +2315,7 @@ function renderStats(list, from, to){
     bdCard("Origen del tráfico", topList(list, (v) => v.origen || (v.referrer && v.referrer !== "Directo / Desconocido" ? v.referrer : "Enlace directo"))) +
     bdCard("Ciudades", topList(list, (v) => v.ciudad && v.ciudad !== "Desconocida" ? `${v.ciudad}${v.region ? ", " + v.region : ""}` : "")) +
     bdCard("Botones y secciones más tocados", topMap(accTot, 10)) +
+    bdCard("Secciones con más tiempo", topMap(timTot, 10), fmtDur) +
     bdCard("Productos más vistos", topMap(prodTot, 8)) +
     bdCard("Entradas", topMap(entTot, 4));
   if(lang === "en") translateNode($("vStats"));
@@ -2344,6 +2362,8 @@ function visitCard(v, isNew){
   const nAct = v.nAcciones || acc.reduce((s2, x) => s2 + (+x[1] || 0), 0);
   const laAct = (v.ultimaAccionAt && v.ultimaAccionAt.toMillis) ? v.ultimaAccionAt.toMillis() : 0;
   const hhmmss = (ms) => new Date(ms).toLocaleTimeString(loc, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const tim = (v.tiempos && typeof v.tiempos === "object") ? Object.entries(v.tiempos).filter((x) => +x[1] > 0).sort((x, y) => y[1] - x[1]) : [];
+  const timBlock = tim.length ? `<details class="vact" data-id="t${esc(v.id)}" ${openActs.has("t" + v.id) ? "open" : ""}><summary>⏱ ${tr("Tiempo por sección")} · ${tim.length}</summary><div class="vchips">${tim.map(([k, s2]) => `<span class="chip" data-no-i18n>${esc(k.replace(/_html$/, ".html"))} <b>${esc(fmtDur(s2))}</b></span>`).join("")}</div></details>` : "";
   const actBlock = nAct ? `<details class="vact" data-id="${esc(v.id)}" ${openActs.has(v.id) ? "open" : ""}><summary>${(laAct && Date.now() - laAct < 30000) ? '<i class="pulse"></i>' : ""}${tr("Actividad")} · ${nAct} ${tr("acciones")}${v.ultimaAccion ? ` · ${tr("Última")}: ${esc(v.ultimaAccion)}` : ""}</summary>
       <div class="vchips">${acc.map(([k, c]) => `<span class="chip">${esc(k)} <b>×${c}</b></span>`).join("")}</div>
       ${hist.length ? `<div class="vhist">${hist.slice(0, 20).map((h) => `<div><time>${h.t ? hhmmss(h.t) : ""}</time>${esc(h.a)}</div>`).join("")}</div>` : ""}</details>` : "";
@@ -2359,7 +2379,7 @@ function visitCard(v, isNew){
       ${rowT("Llegó desde", origin === "Enlace directo" ? tr("Enlace directo") : origin + (v.referrer && v.referrer !== "Directo / Desconocido" && v.referrer !== origin ? " (" + safeHost(v.referrer) + ")" : ""))}
       ${rowT("Conexión", v.conexion)}${rowT("Memoria / CPU", [v.memoriaGB ? v.memoriaGB + " GB" : "", v.nucleos ? v.nucleos + " cores" : ""].filter(Boolean).join(" / "))}
       ${durTxt ? `<p><b>${tr("Duración de la visita")}:</b> <span class="tdur" data-d="${v.duracionSeg || 0}" data-la="${laMs}">${esc(durTxt)}</span></p>` : ""}${rowT("Página", v.pagina)}${rowT("Fecha", fecha)}${rowT("Hora", hora)}
-    </div>${actBlock}${map}</div>`;
+    </div>${timBlock}${actBlock}${map}</div>`;
 }
 const openActs = new Set();
 $("visits").addEventListener("toggle", (e) => { const d = e.target; if(d && d.classList && d.classList.contains("vact")){ d.open ? openActs.add(d.dataset.id) : openActs.delete(d.dataset.id); } }, true);
