@@ -571,7 +571,7 @@ footer{position:fixed;bottom:max(12px,env(safe-area-inset-bottom));left:0;width:
   <div class="logo">S'xgura B'rrokal</div>
   <div class="right-icons">
     <button class="nav-ico" onclick="openNotification()" aria-label="Notificaciones"><i class="fas fa-bell"></i><span class="notification-dot" id="notificationDot"></span></button>
-    <button class="nav-ico" onclick="location.href='perfil.html'" aria-label="Perfil"><i class="fas fa-globe"></i></button>
+    <button class="nav-ico" onclick="location.href='perfil/'" aria-label="Perfil"><i class="fas fa-globe"></i></button>
     <button class="nav-ico" onclick="openLogin()" aria-label="Iniciar sesión"><i class="fas fa-user"></i></button>
     <button class="nav-ico" onclick="openStore()" aria-label="Tienda"><i class="fas fa-bag-shopping"></i></button>
   </div>
@@ -2593,7 +2593,7 @@ async function setNotification(mode){
 }
 function openNotification(){
   if(notifMode === "auto" && notifVersion){ store.set("notifSeenVersion", notifVersion); $("notificationDot").style.display = "none"; }
-  location.href = "notificacion.html";
+  location.href = "notificacion/";
 }
 
 
